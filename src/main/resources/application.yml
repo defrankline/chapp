@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/walletdb
+    username: postgres
+    password: frank
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+jwt:
+  secret: 0e649cbf96f4d26885cd9deb9115a63df80788c057515ef6e8ef603dceef30ca
+
+bulksms:
+  sender:
+    id: SPDYFINANCE

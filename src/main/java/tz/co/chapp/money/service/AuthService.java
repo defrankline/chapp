@@ -36,13 +36,6 @@ public class AuthService {
     private final PromoRewardService promoRewardService;
     private final NotificationService notificationService;
 
-    BigDecimal referrerBonus = promoRewardService.getActivePromoBonus("REFERRAL_REFERRER")
-            .orElse(configService.getDecimal("REFERRAL_REWARD_REFERRER", BigDecimal.valueOf(100)));
-
-    BigDecimal refereeBonus = promoRewardService.getActivePromoBonus("REFERRAL_REFEREE")
-            .orElse(configService.getDecimal("REFERRAL_REWARD_REFEREE", BigDecimal.valueOf(50)));
-
-
     public void requestOtp(OtpRequest request) {
         if (userRepo.existsByPhone(request.getPhone())) {
             throw new RuntimeException("Phone number already registered");

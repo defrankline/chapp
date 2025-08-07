@@ -12,6 +12,7 @@ import tz.co.chapp.money.entity.User;
 import tz.co.chapp.money.entity.Wallet;
 import tz.co.chapp.money.enums.KycStatus;
 import tz.co.chapp.money.enums.WalletStatus;
+import tz.co.chapp.money.enums.WalletType;
 import tz.co.chapp.money.repository.RoleRepository;
 import tz.co.chapp.money.repository.UserRepository;
 import tz.co.chapp.money.repository.WalletRepository;
@@ -83,6 +84,8 @@ public class AuthService {
                 .user(user)
                 .balance(BigDecimal.ZERO)
                 .status(WalletStatus.ACTIVE)
+                .type(WalletType.USER)
+                .isFrozen(false)
                 .build();
         walletRepo.save(wallet);
 

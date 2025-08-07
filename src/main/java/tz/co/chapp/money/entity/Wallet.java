@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import tz.co.chapp.money.enums.WalletStatus;
+import tz.co.chapp.money.enums.WalletType;
 
 import java.math.BigDecimal;
 
@@ -28,5 +29,10 @@ public class Wallet {
     @OneToOne
     @JoinColumn(name = "user_id")
     private User user;
+
+    @Enumerated(EnumType.STRING)
+    private WalletType type;
+
+    private boolean isFrozen;
 }
 

@@ -19,3 +19,20 @@ jwt:
 bulksms:
   sender:
     id: SPDYFINANCE
+
+daraja:
+  consumerKey: YOUR_KEY
+  consumerSecret: YOUR_SECRET
+  businessShortCode: 123456
+  passkey: bfb279f9aa9bdbcf15...
+  stkPushUrl: https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest
+  callbackUrl: https://chapp.co.tz/api/v1/topup/webhook
+  b2cUrl: https://api.safaricom.co.ke/mpesa/b2c/v1/paymentrequest
+  shortcode: 600XXX
+  initiatorName: testapi
+  securityCredential: <Base64 encrypted password>
+  b2cCallbackUrl: https://chapp.co.tz/api/v1/withdraw/webhook
+
+fcm:
+  server-key: YOUR_FIREBASE_SERVER_KEY
+

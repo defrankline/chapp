@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import tz.co.chapp.money.enums.KycStatus;
 
+import java.math.BigDecimal;
 import java.util.Set;
 
 @Entity
@@ -48,5 +49,19 @@ public class User {
 
     @ManyToOne
     private User referredBy;
+
+    @Column(name = "fcm_token")
+    private String fcmToken;
+
+    @Column(name = "fraud_score", nullable = false)
+    private int fraudScore = 0;
+
+    @Transient
+    private BigDecimal lastTransactionAmount;
+
+    public void increaseFraudScore(int increment) {
+        this.fraudScore += increment;
+    }
+
 }
 

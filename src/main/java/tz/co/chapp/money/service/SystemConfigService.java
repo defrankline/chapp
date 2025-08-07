@@ -19,6 +19,12 @@ public class SystemConfigService {
                 .orElse(defaultValue);
     }
 
+    public int getInt(String key, int defaultValue) {
+        return configRepo.findByKey(key)
+                .map(cfg -> Integer.parseInt(cfg.getValue()))
+                .orElse(defaultValue);
+    }
+
     public void set(String key, String value) {
         configRepo.save(SystemConfig.builder()
                 .key(key)

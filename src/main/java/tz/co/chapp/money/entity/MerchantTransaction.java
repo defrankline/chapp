@@ -6,40 +6,33 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import tz.co.chapp.money.enums.TransactionStatus;
-import tz.co.chapp.money.enums.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "wallet_transactions")
+@Table(name = "merchant_transactions")
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
-public class WalletTransaction {
-
+public class MerchantTransaction {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne
-    private Wallet wallet;
+    private Merchant merchant;
+
+    @ManyToOne
+    private User payer;
 
     private BigDecimal amount;
 
-    @Enumerated(EnumType.STRING)
-    private TransactionType type;
+    private String reason;
 
-    @Enumerated(EnumType.STRING)
-    private TransactionStatus status;
-
-    private String description;
+    private String reference;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime timestamp;
-
-    private String reference; // External ref (e.g. M-Pesa code)
 }
-

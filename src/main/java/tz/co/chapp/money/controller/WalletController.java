@@ -8,7 +8,6 @@ import tz.co.chapp.money.dto.TransferRequest;
 import tz.co.chapp.money.entity.ChapMoneyTransaction;
 import tz.co.chapp.money.entity.User;
 import tz.co.chapp.money.entity.Wallet;
-import tz.co.chapp.money.entity.WalletTransaction;
 import tz.co.chapp.money.repository.WalletRepository;
 import tz.co.chapp.money.service.TransactionService;
 import tz.co.chapp.money.service.WalletService;
@@ -22,7 +21,6 @@ import java.util.List;
 public class WalletController {
 
     private final WalletService walletService;
-
     private final TransactionService transactionService;
     private final WalletRepository walletRepo;
 
@@ -32,7 +30,7 @@ public class WalletController {
     }
 
     @PostMapping("/transfer")
-    public ResponseEntity<?> transfer(@RequestBody TransferRequest request) {
+    public ResponseEntity<ChapMoneyTransaction> transfer(@RequestBody TransferRequest request) {
         User current = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
 
         Wallet sourceWallet = walletRepo.findByUser(current)
@@ -52,8 +50,7 @@ public class WalletController {
     }
 
     @GetMapping("/transactions")
-    public ResponseEntity<List<WalletTransaction>> transactions() {
-        return ResponseEntity.ok(walletService.getTransactions());
+    public ResponseEntity<List<ChapMoneyTransaction>> transactions() {
+        return ResponseEntity.ok(transactionService.getTransactionsForCurrentUser());
     }
 }
-

@@ -6,10 +6,10 @@ import java.math.BigDecimal;
 
 @Data
 public class TopupWebhookPayload {
-    private String transactionId;
     private String phone;
     private BigDecimal amount;
-    private String status; // "SUCCESS" | "FAILED"
-    private String reference;
+    private String status;      // e.g. "SUCCESS"
+    private String reference;   // e.g. M-Pesa Txn ID (e.g. "NXX8VC9X0G")
 }
+
 

@@ -2,14 +2,10 @@ package tz.co.chapp.money.dto;
 
 import lombok.Data;
 
-import java.math.BigDecimal;
-
 @Data
 public class WithdrawWebhookPayload {
-    private String transactionId;
-    private String phone;
-    private BigDecimal amount;
-    private String status;    // SUCCESS / FAILED
-    private String reference; // PSP reference (e.g., MPESA123...)
+    private String reference; // Transaction reference (used to match ledger entry)
+    private String status;    // e.g., "SUCCESS", "FAILED"
+    private String phone;     // Phone to which funds were sent
 }
 

@@ -1,12 +1,14 @@
 package tz.co.chapp.money.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tz.co.chapp.money.dto.TransactionResponse;
 import tz.co.chapp.money.entity.ChapMoneyTransaction;
 import tz.co.chapp.money.entity.User;
 import tz.co.chapp.money.entity.Wallet;
+import tz.co.chapp.money.enums.PaymentType;
 import tz.co.chapp.money.enums.TransactionStatus;
 import tz.co.chapp.money.enums.TransactionType;
 import tz.co.chapp.money.repository.ChapMoneyTransactionRepository;
@@ -24,6 +26,9 @@ public class TransactionService {
 
     private final ChapMoneyTransactionRepository txnRepo;
     private final WalletRepository walletRepo;
+    private final WebhookService webhookService;
+    private final FeeService feeService;
+    private final FraudEngineService fraudEngineService;
 
     public ChapMoneyTransaction logTransaction(
             Wallet source,
@@ -64,26 +69,34 @@ public class TransactionService {
             throw new RuntimeException("Wallet is frozen");
         }
 
-        if (source.getBalance().compareTo(amount) < 0) {
+        // ✅ Calculate fee before balance validation
+        BigDecimal fee = feeService.calculateFee(PaymentType.TRANSFER, amount);
+        boolean receiverPays = feeService.isReceiverPaying(PaymentType.TRANSFER, amount);
+
+        BigDecimal senderAmount = receiverPays ? amount : amount.add(fee);
+        BigDecimal receiverAmount = receiverPays ? amount.subtract(fee) : amount;
+
+        // ✅ Validate sender can afford total cost
+        if (source.getBalance().compareTo(senderAmount) < 0) {
             throw new RuntimeException("Insufficient balance in source wallet");
         }
 
-        // Deduct from source
-        source.setBalance(source.getBalance().subtract(amount));
+        // 💸 Debit source
+        source.setBalance(source.getBalance().subtract(senderAmount));
 
-        // Credit destination
-        destination.setBalance(destination.getBalance().add(amount));
+        // 💰 Credit destination
+        destination.setBalance(destination.getBalance().add(receiverAmount));
 
-        // Save both
+        // ✅ Save wallets
         walletRepo.save(source);
         walletRepo.save(destination);
 
-        // Record ledger
+        // 🧾 Record transaction
         ChapMoneyTransaction txn = ChapMoneyTransaction.builder()
                 .sourceWallet(source)
                 .destinationWallet(destination)
                 .amount(amount)
-                .fee(BigDecimal.ZERO)
+                .fee(fee)
                 .type(TransactionType.TRANSFER)
                 .description(description != null ? description : "Wallet Transfer")
                 .status(TransactionStatus.SUCCESS)
@@ -91,8 +104,19 @@ public class TransactionService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        return txnRepo.save(txn);
+        txn = txnRepo.save(txn);
+
+        // 📡 Fire webhook
+        webhookService.fire("WALLET_TRANSFER", txn.getReference(), txn);
+
+        // ✅ Real-time fraud check
+        fraudEngineService.checkRapidTransfers(source.getUser());
+
+        fraudEngineService.evaluate(source.getUser(), amount);
+
+        return txn;
     }
+
 
     public List<TransactionResponse> getUserTransactionHistory(User user) {
         Wallet wallet = walletRepo.findByUser(user)
@@ -113,5 +137,15 @@ public class TransactionService {
                         .build())
                 .toList();
     }
+
+    public List<ChapMoneyTransaction> getTransactionsForCurrentUser() {
+        User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+
+        Wallet wallet = walletRepo.findByUser(user)
+                .orElseThrow(() -> new RuntimeException("Wallet not found"));
+
+        return txnRepo.findBySourceWalletOrDestinationWalletOrderByCreatedAtDesc(wallet, wallet);
+    }
+
 
 }

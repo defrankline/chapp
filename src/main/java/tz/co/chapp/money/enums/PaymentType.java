@@ -5,6 +5,7 @@ public enum PaymentType {
     BILL,
     RECEIVE,
     TRANSFER,
-    AIRTIME
+    AIRTIME,
+    TOPUP
 }
 

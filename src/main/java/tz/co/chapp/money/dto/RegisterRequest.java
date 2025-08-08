@@ -19,5 +19,7 @@ public class RegisterRequest {
 
     private String referralCode; // ✅ Optional
 
+    private boolean isAgent;
+
 }
 

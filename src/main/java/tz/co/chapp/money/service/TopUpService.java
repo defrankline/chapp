@@ -6,11 +6,14 @@ import org.springframework.transaction.annotation.Transactional;
 import tz.co.chapp.money.dto.DarajaCallback;
 import tz.co.chapp.money.entity.User;
 import tz.co.chapp.money.entity.Wallet;
+import tz.co.chapp.money.enums.FloatTxnType;
 import tz.co.chapp.money.enums.WalletType;
+import tz.co.chapp.money.repository.PaymentTransactionRepository;
 import tz.co.chapp.money.repository.UserRepository;
 import tz.co.chapp.money.repository.WalletRepository;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -21,12 +24,18 @@ public class TopUpService {
     private final TransactionService transactionService;
     private final RewardService rewardService;
     private final DarajaClient darajaClient;
+    private final SystemConfigService configService;
+    private final PaymentTransactionRepository paymentTransactionRepository;
+    private final FloatLedgerService floatLedgerService;
 
     public String initiateTopup(String phone, BigDecimal amount) {
-        // Here you call M-Pesa STK API or simulate one (DarajaClient)
-        String transactionId = "TOPUP-" + java.util.UUID.randomUUID();
-        System.out.printf("🔁 Simulating STK push to %s for amount %s (txnId: %s)%n", phone, amount, transactionId);
+        // 🔁 Generate internal transaction ID (optional if Daraja gives one)
+        String transactionId = "TOPUP-" + UUID.randomUUID();
+
+        System.out.printf("🔁 Initiating STK push to %s for %s TZS (txnId: %s)%n", phone, amount, transactionId);
+
         darajaClient.sendStkPush(phone, amount, transactionId, "Wallet top-up");
+
         return transactionId;
     }
 
@@ -39,7 +48,7 @@ public class TopUpService {
             return;
         }
 
-        // Extract values
+        // ✅ Extract info
         BigDecimal amount = BigDecimal.ZERO;
         String receipt = null;
         String phone = null;
@@ -52,33 +61,52 @@ public class TopUpService {
             }
         }
 
-        if (phone == null || amount.compareTo(BigDecimal.ZERO) <= 0 || receipt == null) {
+        if (phone == null || receipt == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new RuntimeException("Invalid callback data");
         }
 
-        // ✅ Lookup wallet
+        // ✅ User lookup
         User user = userRepo.findByPhone(phone)
                 .orElseThrow(() -> new RuntimeException("Phone not registered"));
 
-        Wallet wallet = walletRepo.findByUser(user)
+        Wallet userWallet = walletRepo.findByUser(user)
                 .orElseThrow(() -> new RuntimeException("Wallet not found"));
 
-        // ✅ Credit wallet using unified ledger
         Wallet systemWallet = walletRepo.findByType(WalletType.SYSTEM)
                 .orElseThrow(() -> new RuntimeException("System wallet missing"));
 
-        transactionService.transfer(
-                systemWallet,
-                wallet,
+        // ✅ Limit check
+        validateDailyTopUp(user, amount);
+
+        // ✅ Float record
+        floatLedgerService.record(
+                FloatTxnType.INFLOW,
                 amount,
-                "Top-up via M-Pesa (" + receipt + ")"
+                "VODACOM",
+                receipt,
+                "Top-up via STK push"
         );
 
-        // ✅ Optional: reward bonus
+        // ✅ Transfer from system to user
+        transactionService.transfer(
+                systemWallet,
+                userWallet,
+                amount,
+                "Top-up via M-Pesa (Receipt: " + receipt + ")"
+        );
+
+        // ✅ Reward user
         rewardService.earnForUser(user, BigDecimal.valueOf(5), "Top-up bonus");
 
-        System.out.printf("✅ STK Top-up successful: %s TZS by %s (Ref: %s)\n", amount, phone, receipt);
+        System.out.printf("✅ Top-up complete: %s TZS → %s (Receipt: %s)\n", amount, phone, receipt);
     }
 
-}
+    private void validateDailyTopUp(User user, BigDecimal amount) {
+        BigDecimal limit = configService.getDecimal("WALLET_TOPUP_DAILY_LIMIT", BigDecimal.valueOf(1_000_000));
+        BigDecimal totalToday = paymentTransactionRepository.sumTopUpsToday(user.getId()).orElse(BigDecimal.ZERO);
 
+        if (totalToday.add(amount).compareTo(limit) > 0) {
+            throw new RuntimeException("🚫 Daily top-up limit exceeded. Max allowed: " + limit + " TZS");
+        }
+    }
+}

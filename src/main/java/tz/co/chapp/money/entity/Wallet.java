@@ -16,6 +16,10 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@Table(
+        name = "wallets",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "type"})
+)
 public class Wallet {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -26,11 +30,12 @@ public class Wallet {
     @Enumerated(EnumType.STRING)
     private WalletStatus status = WalletStatus.ACTIVE;
 
-    @OneToOne
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private WalletType type;
 
     private boolean isFrozen;

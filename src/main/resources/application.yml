@@ -1,4 +1,6 @@
 spring:
+  profiles:
+    active: dev
   datasource:
     url: jdbc:postgresql://localhost:5432/walletdb
     username: postgres
@@ -35,4 +37,6 @@ daraja:
 
 fcm:
   server-key: YOUR_FIREBASE_SERVER_KEY
+
+
 

@@ -64,6 +64,7 @@ public class AuthService {
                 .nationalId(request.getNationalId())
                 .kycStatus(KycStatus.PENDING)
                 .roles(Set.of(userRole))
+                .isAgent(request.isAgent()) // ✅ you likely want this mapped from request
                 .build();
 
         // ✅ Handle referral if exists
@@ -79,7 +80,7 @@ public class AuthService {
         user.setReferralCode(generatedCode);
         userRepo.save(user);
 
-        // ✅ Create wallet
+        // ✅ Create main USER wallet
         Wallet wallet = Wallet.builder()
                 .user(user)
                 .balance(BigDecimal.ZERO)
@@ -89,20 +90,30 @@ public class AuthService {
                 .build();
         walletRepo.save(wallet);
 
-        // ✅ Generate token
+        // ✅ If agent, create FLOAT wallet
+        if (user.isAgent()) {
+            Wallet floatWallet = Wallet.builder()
+                    .user(user)
+                    .type(WalletType.FLOAT)
+                    .balance(BigDecimal.ZERO)
+                    .status(WalletStatus.ACTIVE)
+                    .isFrozen(false)
+                    .build();
+            walletRepo.save(floatWallet);
+        }
+
+        // ✅ Generate JWT token
         String token = jwtService.generateToken(user);
 
-        // ✅ Referral reward config
+        // ✅ Referral rewards
         BigDecimal refereeBonus = promoRewardService.getActivePromoBonus("REFERRAL_REFEREE")
                 .orElse(configService.getDecimal("REFERRAL_REWARD_REFEREE", BigDecimal.valueOf(50)));
 
         BigDecimal referrerBonus = promoRewardService.getActivePromoBonus("REFERRAL_REFERRER")
                 .orElse(configService.getDecimal("REFERRAL_REWARD_REFERRER", BigDecimal.valueOf(100)));
 
-        // ✅ Reward both if referral exists
         if (user.getReferredBy() != null) {
             rewardService.earn(refereeBonus, "Referral bonus (referee)");
-
             rewardService.earnForUser(user.getReferredBy(), referrerBonus, "Referral bonus (referrer)");
 
             notificationService.sendSms(user.getPhone(),
@@ -116,7 +127,7 @@ public class AuthService {
                 token,
                 user.getFullName(),
                 Set.of("USER"),
-                null // Permissions omitted
+                null
         );
     }
 

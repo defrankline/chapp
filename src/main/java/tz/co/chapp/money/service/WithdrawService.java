@@ -8,9 +8,11 @@ import tz.co.chapp.money.dto.DarajaB2CCallback;
 import tz.co.chapp.money.entity.ChapMoneyTransaction;
 import tz.co.chapp.money.entity.User;
 import tz.co.chapp.money.entity.Wallet;
+import tz.co.chapp.money.enums.FloatTxnType;
 import tz.co.chapp.money.enums.TransactionStatus;
 import tz.co.chapp.money.enums.WalletType;
 import tz.co.chapp.money.repository.ChapMoneyTransactionRepository;
+import tz.co.chapp.money.repository.PaymentTransactionRepository;
 import tz.co.chapp.money.repository.WalletRepository;
 
 import java.math.BigDecimal;
@@ -23,7 +25,9 @@ public class WithdrawService {
     private final TransactionService transactionService;
     private final ChapMoneyTransactionRepository txnRepo;
     private final DarajaClient darajaClient;
-
+    private final SystemConfigService configService;
+    private final PaymentTransactionRepository paymentTransactionRepo;
+    private final FloatLedgerService floatLedgerService;
 
     @Transactional
     public String initiateWithdrawal(String phone, BigDecimal amount, String reason) {
@@ -34,6 +38,8 @@ public class WithdrawService {
 
         Wallet systemWallet = walletRepo.findByType(WalletType.SYSTEM)
                 .orElseThrow(() -> new RuntimeException("System wallet not found"));
+
+        validateDailyWithdrawal(user, amount);
 
         ChapMoneyTransaction txn = transactionService.transfer(
                 userWallet,
@@ -55,17 +61,28 @@ public class WithdrawService {
         return txn.getReference();
     }
 
-
-
     @Transactional
     public void handleWithdrawalWebhook(String reference, String status, String phone) {
         ChapMoneyTransaction txn = txnRepo.findByReference(reference)
                 .orElseThrow(() -> new RuntimeException("Transaction not found: " + reference));
 
+        if (txn.getStatus() == TransactionStatus.SUCCESS) {
+            System.out.println("⚠️ Duplicate webhook ignored for ref: " + reference);
+            return;
+        }
+
         if ("SUCCESS".equalsIgnoreCase(status)) {
             txn.setStatus(TransactionStatus.SUCCESS);
             txn.setDescription("Withdrawal completed to " + phone);
             txnRepo.save(txn);
+
+            floatLedgerService.record(
+                    FloatTxnType.OUTFLOW,
+                    txn.getAmount(),
+                    "VODACOM",
+                    reference,
+                    "Withdrawal sent via webhook"
+            );
 
             System.out.printf("✅ Withdrawal successful: %s (ref: %s)\n", phone, reference);
         } else {
@@ -76,7 +93,7 @@ public class WithdrawService {
                     from,
                     to,
                     txn.getAmount(),
-                    "Reversal: Failed withdrawal (" + reference + ")"
+                    "Reversal: Withdrawal failed (" + reference + ")"
             );
 
             txn.setStatus(TransactionStatus.FAILED);
@@ -87,26 +104,34 @@ public class WithdrawService {
         }
     }
 
-    private User getCurrentUser() {
-        return (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-    }
-
     @Transactional
     public void handleB2CCallback(DarajaB2CCallback callback) {
         var result = callback.getResult();
-        String reference = result.getOriginatorConversationID(); // same as txn.getReference()
+        String reference = result.getOriginatorConversationID();
 
         ChapMoneyTransaction txn = txnRepo.findByReference(reference)
                 .orElseThrow(() -> new RuntimeException("Transaction not found: " + reference));
+
+        if (txn.getStatus() == TransactionStatus.SUCCESS) {
+            System.out.println("⚠️ Duplicate B2C callback ignored for ref: " + reference);
+            return;
+        }
 
         if (result.getResultCode() == 0) {
             txn.setStatus(TransactionStatus.SUCCESS);
             txn.setDescription("Withdrawal complete: " + result.getTransactionID());
             txnRepo.save(txn);
 
+            floatLedgerService.record(
+                    FloatTxnType.OUTFLOW,
+                    txn.getAmount(),
+                    "VODACOM",
+                    reference,
+                    "Withdrawal sent via B2C callback"
+            );
+
             System.out.printf("✅ B2C success: %s (%s)\n", txn.getAmount(), txn.getReference());
         } else {
-            // Reverse transfer
             Wallet from = txn.getDestinationWallet();
             Wallet to = txn.getSourceWallet();
 
@@ -125,5 +150,16 @@ public class WithdrawService {
         }
     }
 
-}
+    private void validateDailyWithdrawal(User user, BigDecimal amount) {
+        BigDecimal limit = configService.getDecimal("WALLET_WITHDRAW_DAILY_LIMIT", BigDecimal.valueOf(300_000));
+        BigDecimal totalToday = paymentTransactionRepo.sumWithdrawalsToday(user.getId()).orElse(BigDecimal.ZERO);
 
+        if (totalToday.add(amount).compareTo(limit) > 0) {
+            throw new RuntimeException("🚫 Daily withdrawal limit exceeded. Max allowed: " + limit + " TZS");
+        }
+    }
+
+    private User getCurrentUser() {
+        return (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+    }
+}

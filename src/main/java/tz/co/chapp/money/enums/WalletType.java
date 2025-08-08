@@ -4,6 +4,7 @@ public enum WalletType {
     USER,
     MERCHANT,
     AGENT,
-    SYSTEM
+    SYSTEM,
+    FLOAT
 }
 

@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import tz.co.chapp.money.enums.KycStatus;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.Set;
 
 @Entity
@@ -33,8 +34,8 @@ public class User {
     @Enumerated(EnumType.STRING)
     private KycStatus kycStatus;
 
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
-    private Wallet wallet;
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = false, fetch = FetchType.LAZY)
+    private Set<Wallet> wallets = new HashSet<>();
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
@@ -55,6 +56,12 @@ public class User {
 
     @Column(name = "fraud_score", nullable = false)
     private int fraudScore = 0;
+
+    @Column(nullable = false)
+    private boolean isAgent = false;
+
+    @Column(name = "agent_code", unique = true)
+    private String agentCode; // Optional, if you want custom agent identifiers
 
     @Transient
     private BigDecimal lastTransactionAmount;

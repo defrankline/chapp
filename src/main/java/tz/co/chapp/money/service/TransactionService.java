@@ -29,6 +29,7 @@ public class TransactionService {
     private final WebhookService webhookService;
     private final FeeService feeService;
     private final FraudEngineService fraudEngineService;
+    private final SystemConfigService configService;
 
     public ChapMoneyTransaction logTransaction(
             Wallet source,
@@ -145,6 +146,17 @@ public class TransactionService {
                 .orElseThrow(() -> new RuntimeException("Wallet not found"));
 
         return txnRepo.findBySourceWalletOrDestinationWalletOrderByCreatedAtDesc(wallet, wallet);
+    }
+
+    private void validateDailyTransferLimit(User user, BigDecimal amount) {
+        BigDecimal limit = configService.getDecimal("WALLET_TRANSFER_DAILY_LIMIT", BigDecimal.valueOf(500000));
+
+        BigDecimal totalTransferredToday = txnRepo.sumTransfersByUserToday(user.getId())
+                .orElse(BigDecimal.ZERO);
+
+        if (totalTransferredToday.add(amount).compareTo(limit) > 0) {
+            throw new RuntimeException("Daily transfer limit exceeded. Limit: " + limit + " TZS");
+        }
     }
 
 

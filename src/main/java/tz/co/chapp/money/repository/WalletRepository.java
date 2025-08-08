@@ -18,5 +18,8 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
 
     @Query("SELECT COALESCE(SUM(w.balance), 0) FROM Wallet w WHERE w.type = :type")
     BigDecimal sumBalanceByType(@Param("type") WalletType type);
+
+    Optional<Wallet> findByUserAndType(User user, WalletType type);
+
 }
 
